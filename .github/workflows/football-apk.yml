@@ -1,4 +1,3 @@
-
 name: Build Ultimate 5v5 Football APK
 
 on:
@@ -32,7 +31,7 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      - name: Install Android packages
+      - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager --install \
@@ -40,15 +39,35 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Check game HTML
+      - name: Extract game project
         run: |
-          test -f index.html || exit 1
+          ZIP_FILE="Ultimate5v5Football_Project.zip"
 
-      - name: Create Capacitor project
-        run: |
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: $ZIP_FILE was not found in the repository root."
+            echo "Repository files:"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          HTML_FILE="$(find extracted -type f -name index.html -print -quit)"
+
+          if [ -z "$HTML_FILE" ]; then
+            echo "ERROR: No index.html was found inside the ZIP."
+            echo "ZIP contents:"
+            find extracted -maxdepth 5 -type f
+            exit 1
+          fi
+
           mkdir -p www
-          cp index.html www/index.html
+          cp "$HTML_FILE" www/index.html
+          echo "Game HTML found at: $HTML_FILE"
 
+      - name: Create Capacitor Android project
+        run: |
           cat > package.json <<'EOF'
           {
             "name": "ultimate-5v5-football",
@@ -64,13 +83,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build APK
+      - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Ultimate-5v5-Football-APK
